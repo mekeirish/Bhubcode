@@ -244,6 +244,40 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
 .inject-opts .opt-row:last-child{ margin-bottom:0; }
 .inject-opts::-webkit-scrollbar{ width:3px; }
 .inject-opts::-webkit-scrollbar-thumb{ background:rgba(34,197,94,.3); border-radius:2px; }
+.section-head-right{ display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+.quota-chip{
+  display:none; align-items:center; gap:5px;
+  height:24px; padding:0 8px; border-radius:7px;
+  background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.06);
+  color:#86efac; font-size:8px; font-weight:800; letter-spacing:.04em;
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+  transition:.15s ease;
+}
+.quota-chip.show{ display:flex; }
+.quota-chip .dot{ width:6px; height:6px; border-radius:50%; background:#22c55e; }
+.quota-chip.low{ color:#fcd34d; border-color:rgba(250,204,21,.2); }
+.quota-chip.low .dot{ background:#facc15; }
+.quota-chip.crit{ color:#fca5a5; border-color:rgba(239,68,68,.25); }
+.quota-chip.crit .dot{ background:#ef4444; }
+.quota-chip:active{ transform:scale(.95); }
+.repo-pin{
+  flex:0 0 auto; width:28px; height:28px; margin:-6px -6px -6px -2px; padding:0;
+  border:none; border-radius:8px; background:none;
+  color:#475569; font-size:15px; line-height:1;
+  display:flex; align-items:center; justify-content:center;
+  transition:.15s ease;
+}
+.repo-pin.on{ color:#facc15; text-shadow:0 0 6px rgba(250,204,21,.5); }
+.repo-pin:active{ transform:scale(.85); background:rgba(255,255,255,.06); }
+.file-btn.file-dir{
+  color:#a5b4fc; border-style:dashed;
+  border-color:rgba(165,180,252,.3); background:rgba(165,180,252,.05);
+}
+.file-btn.file-dir-up{
+  flex:1 0 100%; max-width:none; text-align:left;
+  padding:6px 10px; text-transform:none; letter-spacing:0;
+  color:#a5b4fc; border-color:rgba(165,180,252,.25); background:rgba(165,180,252,.08);
+}
 
 /* File buttons row (dynamic, wraps) */
 .repo-files-row{
@@ -917,9 +951,15 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
             <div class="section-title">Dépôts</div>
             <div class="section-name" id="repoCountLabel">Aucun projet</div>
           </div>
-          <div id="repoFilterBadge" class="status-badge" style="display:none;">
-            <span class="dot" style="background:#22c55e;"></span>
-            <span id="filterCount" style="color:#86efac;">0</span>
+          <div class="section-head-right">
+            <div id="repoFilterBadge" class="status-badge" style="display:none;">
+              <span class="dot" style="background:#22c55e;"></span>
+              <span id="filterCount" style="color:#86efac;">0</span>
+            </div>
+            <button type="button" class="quota-chip" id="quotaChip" onclick="showQuotaInfo()" title="Quota API GitHub">
+              <span class="dot"></span>
+              <span id="quotaText">API</span>
+            </button>
           </div>
         </div>
 
@@ -961,29 +1001,43 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
       <div class="info-item">
         <div class="info-item-icon">👆</div>
         <div class="info-item-body">
-          <div class="info-item-title">Appui long sur un fichier</div>
-          <div class="info-item-desc">Ouvre l'éditeur avec recherche temps-réel, compteur d'occurrences, navigation ▲▼ et surlignage.</div>
-        </div>
-      </div>
-      <div class="info-item">
-        <div class="info-item-icon">🆕</div>
-        <div class="info-item-body">
-          <div class="info-item-title">Bouton NEW</div>
-          <div class="info-item-desc">Crée un nouveau fichier dans le dépôt avec nom + extension + contenu.</div>
+          <div class="info-item-title">Fichiers et dossiers</div>
+          <div class="info-item-desc">Appui court : copie le contenu. Appui long : ouvre l'éditeur (recherche ▲▼, Ctrl+S). 📁 ouvre un dossier, la barre ⬅ remonte d'un niveau.</div>
         </div>
       </div>
       <div class="info-item">
         <div class="info-item-icon">💉</div>
         <div class="info-item-body">
-          <div class="info-item-title">INJECT · UP · ICON · NEW · VIEW · BACK · SUP</div>
-          <div class="info-item-desc">7 actions par dépôt : injection PWA, collage rapide, icône, création, aperçu en ligne, rollback et suppression.</div>
+          <div class="info-item-title">INJECT · UP · ICON · NEW · DUP · VIEW · BACK · SUP</div>
+          <div class="info-item-desc">PWA à la carte (cases à cocher), collage du presse-papiers dans un fichier, icône + splashs, nouveau fichier ou import depuis le téléphone (dans le dossier ouvert), duplication, aperçu en ligne, retour arrière, suppression.</div>
         </div>
       </div>
       <div class="info-item">
-        <div class="info-item-icon">🔍</div>
+        <div class="info-item-icon">⭐</div>
         <div class="info-item-body">
-          <div class="info-item-title">Recherche complète</div>
-          <div class="info-item-desc">Tous les dépôts (même au-delà de 100) sont chargés automatiquement.</div>
+          <div class="info-item-title">Favoris</div>
+          <div class="info-item-desc">Touche ☆ à droite d'un dépôt pour l'épingler en haut de la liste. Touche ★ pour le désépingler.</div>
+        </div>
+      </div>
+      <div class="info-item">
+        <div class="info-item-icon">🟢</div>
+        <div class="info-item-body">
+          <div class="info-item-title">Activité</div>
+          <div class="info-item-desc">Les points clignotants comptent les opérations en cours ; rouge = erreur. Touche-les pour voir la console, appui long sur la console pour copier les logs.</div>
+        </div>
+      </div>
+      <div class="info-item">
+        <div class="info-item-icon">⚡</div>
+        <div class="info-item-body">
+          <div class="info-item-title">Démarrage instantané</div>
+          <div class="info-item-desc">La dernière liste s'affiche tout de suite, puis se met à jour en fond. Seuls les dépôts modifiés depuis sont rechargés.</div>
+        </div>
+      </div>
+      <div class="info-item">
+        <div class="info-item-icon">📊</div>
+        <div class="info-item-body">
+          <div class="info-item-title">Quota API</div>
+          <div class="info-item-desc">La pastille API indique les requêtes GitHub restantes : vert, puis jaune sous 20 %, rouge sous 5 %. Touche-la pour l'heure de remise à zéro.</div>
         </div>
       </div>
     </div>
@@ -1155,6 +1209,7 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
         <textarea id="newFileContent" spellcheck="false" autocomplete="off"
                   autocapitalize="off" autocorrect="off"
                   placeholder="Contenu du fichier..."></textarea>
+        <button type="button" class="editor-btn editor-download" id="newFileUploadBtn" onclick="pickUploadFiles()">📎 Importer depuis le téléphone</button>
 
         <div class="editor-actions">
             <button class="editor-btn editor-save" id="newFileSaveBtn" onclick="saveNewFile()">💾 Enregistrer</button>
@@ -1246,6 +1301,9 @@ let fileCache = {};
 let token = '';
 let linesCache = {};
 let allFilesCache = {};
+let dirsCache = {};
+let dirCache = {};
+let repoDir = {};
 let editorState = {
   owner: null, repo: null, filename: null, branch: null,
   originalContent: '',
@@ -1490,6 +1548,7 @@ async function ghFetch(url, options = {}, customTimeout = FETCH_TIMEOUT_MS) {
   try {
     const resp = await fetch(url, { ...options, signal: controller.signal });
     clearTimeout(timeout);
+    if (String(url).indexOf(GH_API) === 0) trackRateLimit(resp);
     if (options.method === 'PUT' && resp.ok) {
       try {
         const m = String(url).match(/\/repos\/([^/]+)\/([^/]+)\/contents\//);
@@ -1502,6 +1561,47 @@ async function ghFetch(url, options = {}, customTimeout = FETCH_TIMEOUT_MS) {
     if (e.name === 'AbortError') throw new Error('Timeout : le réseau est trop lent ou GitHub n\'a pas répondu');
     throw e;
   }
+}
+/* ========================================================= QUOTA API ========================================================= */
+let rateInfo = null;
+let rateRaf = 0;
+function trackRateLimit(resp) {
+  try {
+    const resource = resp.headers.get('x-ratelimit-resource');
+    if (resource && resource !== 'core') return;
+    const rem = parseInt(resp.headers.get('x-ratelimit-remaining'), 10);
+    const lim = parseInt(resp.headers.get('x-ratelimit-limit'), 10);
+    if (isNaN(rem) || isNaN(lim) || lim <= 0) return;
+    const reset = parseInt(resp.headers.get('x-ratelimit-reset') || '0', 10);
+    // Réponses arrivées dans le désordre : on garde la plus basse de la même fenêtre
+    if (rateInfo && rateInfo.reset === reset && rem > rateInfo.rem) return;
+    rateInfo = { rem: rem, lim: lim, reset: reset };
+    if (!rateRaf) rateRaf = requestAnimationFrame(renderQuotaChip);
+  } catch (e) {}
+}
+function renderQuotaChip() {
+  rateRaf = 0;
+  const chip = byId('quotaChip');
+  const txt = byId('quotaText');
+  if (!chip || !txt || !rateInfo) return;
+  const ratio = rateInfo.rem / rateInfo.lim;
+  txt.textContent = 'API ' + rateInfo.rem.toLocaleString('fr-FR');
+  chip.classList.add('show');
+  chip.classList.toggle('low', ratio <= 0.2 && ratio > 0.05);
+  chip.classList.toggle('crit', ratio <= 0.05);
+  chip.title = rateInfo.rem + ' / ' + rateInfo.lim + ' requêtes GitHub restantes';
+}
+function showQuotaInfo() {
+  haptic(6);
+  if (!rateInfo) return;
+  const fmt = function(n) { return n.toLocaleString('fr-FR'); };
+  const resetTxt = rateInfo.reset
+    ? ' · remise à zéro à ' + new Date(rateInfo.reset * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  showNotification(
+    'API GitHub : ' + fmt(rateInfo.rem) + ' / ' + fmt(rateInfo.lim) + ' restantes' + resetTxt,
+    rateInfo.rem / rateInfo.lim <= 0.05 ? 'warning' : 'success'
+  );
 }
 
 /* ========================================================= SHEETS ========================================================= */
@@ -1698,9 +1798,10 @@ async function fetchAllRepositories(tok) {
   return all;
 }
 
-async function fetchRepositories() {
+async function fetchRepositories(opts) {
+  const silent = !!(opts && opts.silent);
   token = byId('githubToken').value.trim();
-  if (!token) { showNotification('Token requis', 'danger'); return; }
+  if (!token) { if (!silent) showNotification('Token requis', 'danger'); return; }
   store.setItem(LS_KEYS.TOKEN, token);
   const loadBtn = byId('loadBtn');
   loadBtn.disabled = true;
@@ -1708,20 +1809,47 @@ async function fetchRepositories() {
 
   let failed = false;
   try {
+    const prevSig = repoListSignature(allRepositories);
+    const prevStamp = {};
+    allRepositories.forEach(function(r) {
+      prevStamp[r.owner.login + '/' + r.name] = r.pushed_at || r.updated_at || '';
+    });
+
     const all = await fetchAllRepositories(token);
+
+    // Invalidation ciblée : seuls les dépôts modifiés (ou disparus) perdent leur cache
+    const alive = {};
+    all.forEach(function(r) {
+      alive[r.name] = true;
+      if (prevStamp[r.owner.login + '/' + r.name] !== (r.pushed_at || r.updated_at || '')) {
+        invalidateRepoFiles(r.owner.login, r.name);
+      }
+    });
+    allRepositories.forEach(function(r) {
+      if (!alive[r.name]) invalidateRepoFiles(r.owner.login, r.name);
+    });
     allRepositories = all;
-    // Rechargement complet : on vide tous les caches
-    fileCache = {};
-    allFilesCache = {};
-    linesCache = {};
-    filterRepositories();
+
+    const list = byId('repoListContainer');
+    const scrollTop = list ? list.scrollTop : 0;
+    if (repoListSignature(all) !== prevSig) {
+      filterRepositories();
+      if (list) list.scrollTop = scrollTop;
+    } else {
+      loadFilesForVisibleRepos();
+    }
     updateRepoCount();
-    showNotification(allRepositories.length + ' dépôts chargés', 'success');
+    scheduleCacheSave();
+    if (!silent) showNotification(allRepositories.length + ' dépôts chargés', 'success');
     hideConnectionCard();
   } catch(err) {
     failed = true;
-    showNotification(err.message, 'danger');
-    showConnectionCard();
+    if (silent && allRepositories.length && !/token/i.test(err.message)) {
+      showNotification('Liste en cache affichée — ' + err.message, 'warning');
+    } else {
+      showNotification(err.message, 'danger');
+      showConnectionCard();
+    }
   } finally {
     setActivityState(false);
     if (failed) byId('statusBadge').classList.add('err');
@@ -1730,15 +1858,19 @@ async function fetchRepositories() {
   }
 }
 
-async function loadFilesForRepo(owner, repo, branch, tok) {
-  if (fileCache[repo]) return fileCache[repo];
+async function loadFilesForRepo(owner, repo, branch, tok, fresh) {
+  if (fileCache[repo] && !fresh) return fileCache[repo];
   try {
-    const resp = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents?ref=' + branch, {
-      headers: { 'Authorization': 'token ' + tok }
+    const resp = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents?ref=' + encodeURIComponent(branch), {
+      headers: { 'Authorization': 'token ' + tok },
+      cache: fresh ? 'no-cache' : 'default'
     });
     if (!resp.ok) return [];
     const items = await resp.json();
+    if (!Array.isArray(items)) return [];
+    const byName = (a, b) => a.toLowerCase().localeCompare(b.toLowerCase());
     allFilesCache[repo] = items.filter(item => item.type === 'file').map(item => item.name);
+    dirsCache[repo] = items.filter(item => item.type === 'dir').map(item => item.name).sort(byName);
     const files = items.filter(item => item.type === 'file' && isDisplayableFile(item.name)).map(item => item.name);
     files.sort((a, b) => {
       const order = { 'manifest.json': 0, 'sw.js': 1, 'readme.md': 2, 'readme': 2, 'index.html': 3 };
@@ -1774,6 +1906,204 @@ function createLimiter(max) {
 }
 const bgLimit = createLimiter(6);
 let filesLoadRunId = 0;
+/* ========================================================= CACHE PERSISTANT ========================================================= */
+const CACHE_KEY = 'hubcode_cache_v1';
+let cacheSaveTimer = null;
+function slimRepo(r) {
+  return {
+    name: r.name,
+    owner: { login: r.owner.login },
+    default_branch: r.default_branch,
+    pushed_at: r.pushed_at || null,
+    updated_at: r.updated_at || null,
+    description: r.description || '',
+    private: !!r.private
+  };
+}
+function tokenTag(tok) { return tok ? String(tok).slice(-6) : ''; }
+function repoListSignature(list) {
+  return list.map(function(r) {
+    return r.owner.login + '/' + r.name + '@' + (r.pushed_at || r.updated_at || '');
+  }).join('|');
+}
+function scheduleCacheSave() {
+  clearTimeout(cacheSaveTimer);
+  cacheSaveTimer = setTimeout(saveRepoCache, 800);
+}
+function saveRepoCache() {
+  const tok = store.getItem(LS_KEYS.TOKEN);
+  if (!tok || !allRepositories.length) return;
+  const names = {};
+  allRepositories.forEach(function(r) { names[r.name] = true; });
+  const pick = function(obj) {
+    const out = {};
+    Object.keys(obj).forEach(function(k) { if (names[k]) out[k] = obj[k]; });
+    return out;
+  };
+  const lines = {};
+  Object.keys(linesCache).forEach(function(k) {
+    if (typeof linesCache[k] === 'number') lines[k] = linesCache[k];
+  });
+  const data = {
+    v: 1,
+    t: tokenTag(tok),
+    at: Date.now(),
+    repos: allRepositories.map(slimRepo),
+    files: pick(fileCache),
+    all: pick(allFilesCache),
+    dirs: pick(dirsCache),
+    lines: lines
+  };
+  try { store.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+}
+function loadRepoCache(tok) {
+  try {
+    const d = JSON.parse(store.getItem(CACHE_KEY) || 'null');
+    if (!d || d.v !== 1 || d.t !== tokenTag(tok) || !Array.isArray(d.repos) || !d.repos.length) return false;
+    allRepositories = d.repos;
+    fileCache = d.files || {};
+    allFilesCache = d.all || {};
+    dirsCache = d.dirs || {};
+    linesCache = d.lines || {};
+    return true;
+  } catch (e) { return false; }
+}
+function invalidateRepoFiles(owner, repo) {
+  delete fileCache[repo];
+  delete allFilesCache[repo];
+  delete dirsCache[repo];
+  delete linesCache[owner + '/' + repo];
+  const prefix = repo + ':';
+  Object.keys(dirCache).forEach(function(k) { if (k.indexOf(prefix) === 0) delete dirCache[k]; });
+}
+/* ========================================================= SOUS-DOSSIERS ========================================================= */
+function encodePath(p) { return String(p).split('/').map(encodeURIComponent).join('/'); }
+function dirParent(path) {
+  const i = path.lastIndexOf('/');
+  return i === -1 ? '' : path.slice(0, i);
+}
+async function loadRepoDir(owner, repo, branch, dir, tok, fresh) {
+  const key = repo + ':' + dir;
+  if (dirCache[key] && !fresh) return dirCache[key];
+  const resp = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + encodePath(dir) + '?ref=' + encodeURIComponent(branch), {
+    headers: { 'Authorization': 'token ' + tok },
+    cache: fresh ? 'no-cache' : 'default'
+  });
+  if (resp.status === 404) throw new Error('Dossier introuvable : ' + dir);
+  if (!resp.ok) throw new Error('Lecture du dossier (HTTP ' + resp.status + ')');
+  const items = await resp.json();
+  if (!Array.isArray(items)) throw new Error(dir + ' n\'est pas un dossier');
+  const byName = (a, b) => a.toLowerCase().localeCompare(b.toLowerCase());
+  const entry = {
+    all: items.filter(i => i.type === 'file').map(i => i.name),
+    files: items.filter(i => i.type === 'file' && isDisplayableFile(i.name)).map(i => i.name).sort(byName),
+    dirs: items.filter(i => i.type === 'dir').map(i => i.name).sort(byName)
+  };
+  dirCache[key] = entry;
+  return entry;
+}
+function renderFilesRow(owner, repo, branch, fallbackFiles) {
+  const row = byId('files-' + repo);
+  if (!row) return;
+  const dir = repoDir[repo] || '';
+  let files, dirs;
+
+  if (dir) {
+    const entry = dirCache[repo + ':' + dir];
+    if (!entry) {
+      const ph = document.createElement('span');
+      ph.className = 'file-loading-placeholder';
+      ph.textContent = '⏳ Chargement...';
+      row.replaceChildren(createDirUpButton(owner, repo, branch, dir), ph);
+      loadRepoDir(owner, repo, branch, dir, store.getItem(LS_KEYS.TOKEN))
+        .then(function() { if ((repoDir[repo] || '') === dir) renderFilesRow(owner, repo, branch); })
+        .catch(function(e) {
+          if ((repoDir[repo] || '') !== dir) return;
+          showNotification(e.message, 'danger');
+          repoDir[repo] = '';
+          renderFilesRow(owner, repo, branch);
+        });
+      return;
+    }
+    files = entry.files;
+    dirs = entry.dirs;
+  } else {
+    files = fileCache[repo] || fallbackFiles;
+    if (!files) {
+      row.innerHTML = '<span class="file-loading-placeholder">⏳ Chargement des fichiers...</span>';
+      return;
+    }
+    dirs = dirsCache[repo] || [];
+  }
+
+  const frag = document.createDocumentFragment();
+  if (dir) frag.appendChild(createDirUpButton(owner, repo, branch, dir));
+  const prefix = dir ? dir + '/' : '';
+  files.forEach(function(f) { frag.appendChild(createFileButton(owner, repo, prefix + f, branch)); });
+  dirs.forEach(function(d) { frag.appendChild(createDirButton(owner, repo, branch, prefix + d)); });
+  if (!files.length && !dirs.length) {
+    const ph = document.createElement('span');
+    ph.className = 'file-loading-placeholder';
+    ph.textContent = dir ? '(dossier vide)' : '(aucun fichier affichable)';
+    frag.appendChild(ph);
+  }
+  row.replaceChildren(frag);
+}
+function createDirButton(owner, repo, branch, path) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'file-btn file-dir';
+  btn.textContent = '📁 ' + path.split('/').pop();
+  btn.title = path + '/ — ouvrir le dossier';
+  btn.addEventListener('click', function() { openRepoDir(owner, repo, branch, path); });
+  return btn;
+}
+function createDirUpButton(owner, repo, branch, dir) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'file-btn file-dir-up';
+  btn.textContent = '⬅ ' + dir;
+  btn.title = 'Dossier ' + dir + ' — toucher pour remonter';
+  btn.addEventListener('click', function() { openRepoDir(owner, repo, branch, dirParent(dir)); });
+  return btn;
+}
+function openRepoDir(owner, repo, branch, dir) {
+  repoDir[repo] = dir;
+  haptic(6);
+  playHum60Hz();
+  renderFilesRow(owner, repo, branch);
+}
+function updateRepoMeta(owner, repo, branch, tok) {
+  const files = fileCache[repo] || [];
+  if (files.indexOf('index.html') !== -1) {
+    bgLimit(() => loadIndexLineCount(owner, repo, branch, tok))
+      .then(function(count) { updateLinesBadge(repo, count); scheduleCacheSave(); })
+      .catch(function() {});
+  } else {
+    updateLinesBadge(repo, null);
+  }
+  const raw = allFilesCache[repo] || [];
+  const complete = ['index.html', 'manifest.json', 'sw.js', 'icon.png'].every(function(f) { return raw.indexOf(f) !== -1; });
+  const repoEl = byId('repo-' + repo);
+  if (repoEl) repoEl.classList.toggle('repo-incomplete', !complete);
+}
+/* Relit la racine et le dossier ouvert sans le cache HTTP, puis redessine la ligne */
+async function refreshRepoFiles(owner, repo, branch) {
+  const tok = store.getItem(LS_KEYS.TOKEN);
+  if (!tok) return;
+  delete linesCache[owner + '/' + repo];
+  const prefix = repo + ':';
+  Object.keys(dirCache).forEach(function(k) { if (k.indexOf(prefix) === 0) delete dirCache[k]; });
+  await loadFilesForRepo(owner, repo, branch, tok, true);
+  const dir = repoDir[repo] || '';
+  if (dir) {
+    try { await loadRepoDir(owner, repo, branch, dir, tok, true); }
+    catch (e) { repoDir[repo] = ''; }
+  }
+  renderFilesRow(owner, repo, branch, []);
+  updateRepoMeta(owner, repo, branch, tok);
+  scheduleCacheSave();
+}
 
 async function loadFilesForVisibleRepos() {
   refreshBusyRepos();
@@ -1787,28 +2117,8 @@ async function loadFilesForVisibleRepos() {
     const repoName = repo.name;
     const filesRow = document.getElementById('files-' + repoName);
     if (filesRow) {
-      if (files && files.length > 0) {
-        const frag = document.createDocumentFragment();
-        files.forEach(filename => frag.appendChild(
-          createFileButton(repo.owner.login, repoName, filename, repo.default_branch)
-        ));
-        filesRow.innerHTML = '';
-        filesRow.appendChild(frag);
-      } else {
-        filesRow.innerHTML = '<span class="file-loading-placeholder">(aucun fichier affichable)</span>';
-      }
-      if (files && files.indexOf('index.html') !== -1) {
-        bgLimit(() => loadIndexLineCount(repo.owner.login, repoName, repo.default_branch, tok))
-          .then(count => updateLinesBadge(repoName, count))
-          .catch(() => {});
-      } else {
-        updateLinesBadge(repoName, null);
-      }
-      const raw = allFilesCache[repoName] || [];
-      const required = ['index.html', 'manifest.json', 'sw.js', 'icon.png'];
-      const complete = required.every(f => raw.indexOf(f) !== -1);
-      const repoEl = byId('repo-' + repoName);
-      if (repoEl) repoEl.classList.toggle('repo-incomplete', !complete);
+      renderFilesRow(repo.owner.login, repoName, repo.default_branch, files || []);
+      updateRepoMeta(repo.owner.login, repoName, repo.default_branch, tok);
     }
   };
   await Promise.all(repos.map((repo, i) => {
@@ -1822,6 +2132,7 @@ async function loadFilesForVisibleRepos() {
       .then(files => { if (files) renderOne(files, i); })
       .catch(() => {});
   }));
+  if (runId === filesLoadRunId) scheduleCacheSave();
 }
 async function loadIndexLineCount(owner, repo, branch, tok) {
   if (!getOpt('lines')) return null;
@@ -1883,6 +2194,38 @@ function onRepoSearchInput() {
   byId('searchClear').classList.toggle('show', !!q);
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(filterRepositories, 180);
+}
+/* ========================================================= FAVORIS ========================================================= */
+const PINS_KEY = 'hubcode_pins';
+let pinnedRepos = null;
+function getPins() {
+  if (!pinnedRepos) {
+    try { pinnedRepos = new Set(JSON.parse(store.getItem(PINS_KEY) || '[]')); }
+    catch (e) { pinnedRepos = new Set(); }
+  }
+  return pinnedRepos;
+}
+function isPinned(repo) { return getPins().has(repo.owner.login + '/' + repo.name); }
+function sortPinnedFirst(list) {
+  const pins = getPins();
+  if (!pins.size) return list;
+  const top = [], rest = [];
+  list.forEach(function(r) { (pins.has(r.owner.login + '/' + r.name) ? top : rest).push(r); });
+  return top.concat(rest);
+}
+function togglePin(repo) {
+  const pins = getPins();
+  const key = repo.owner.login + '/' + repo.name;
+  const on = !pins.has(key);
+  if (on) pins.add(key); else pins.delete(key);
+  try { store.setItem(PINS_KEY, JSON.stringify(Array.from(pins))); } catch (e) {}
+  haptic(10);
+  playHum60Hz();
+  const list = byId('repoListContainer');
+  const scrollTop = list ? list.scrollTop : 0;
+  filterRepositories();
+  if (list) list.scrollTop = on ? 0 : scrollTop;
+  showNotification(on ? '⭐ ' + repo.name + ' épinglé en haut' : repo.name + ' désépinglé', 'success');
 }
 
 function clearSearch(){
@@ -3566,7 +3909,9 @@ function confirmInjectModal() {
   saveInjectOpts(sel);
   closeInjectModal();
   haptic(10);
-  injectPwaToRepo(s.owner, s.repo, s.branch, sel);
+  injectPwaToRepo(s.owner, s.repo, s.branch, sel).then(function() {
+    return refreshRepoFiles(s.owner, s.repo, s.branch);
+  }).catch(function() {});
 }
 
 /* ========================================================= ROLLBACK ========================================================= */
@@ -3773,9 +4118,10 @@ function viewLivePage(owner, repo) {
 
 /* ========================================================= CREATE FILE BUTTON ========================================================= */
 function createFileButton(owner, repo, filename, branch) {
-  const btnClass = getFileButtonClass(filename);
-  const lowerName = filename.toLowerCase();
-  let displayName = filename;
+  const baseName = filename.split('/').pop();
+  const btnClass = getFileButtonClass(baseName);
+  const lowerName = baseName.toLowerCase();
+  let displayName = baseName;
   let extraClasses = '';
   if (lowerName === 'manifest.json' || lowerName === 'sw.js' || lowerName === 'readme.md' || lowerName === 'readme') {
     extraClasses = ' file-special';
@@ -3830,6 +4176,7 @@ function updateRepoCount(){
 function renderRepos(repos, query) {
   const container = byId('repoListContainer');
   container.innerHTML = '';
+  repos = sortPinnedFirst(repos);
 
   if (repos.length === 0) {
     const q = query || byId('repoSearch').value;
@@ -3935,10 +4282,10 @@ function renderRepos(repos, query) {
     });
 
     container.appendChild(div);
-    const repoDate = formatRepoDate(repo.pushed_at || repo.updated_at);
-    if (repoDate) {
-      const header = div.querySelector('.repo-header');
-      if (header) {
+    const header = div.querySelector('.repo-header');
+    if (header) {
+      const repoDate = formatRepoDate(repo.pushed_at || repo.updated_at);
+      if (repoDate) {
         const dateEl = document.createElement('span');
         dateEl.className = 'repo-date';
         dateEl.id = 'date-' + repo.name;
@@ -3946,6 +4293,18 @@ function renderRepos(repos, query) {
         dateEl.title = 'Dernière mise à jour : ' + repoDate.full;
         header.appendChild(dateEl);
       }
+      const pinned = isPinned(repo);
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'repo-pin' + (pinned ? ' on' : '');
+      pinBtn.textContent = pinned ? '★' : '☆';
+      pinBtn.title = pinned ? 'Désépingler' : 'Épingler en haut';
+      pinBtn.setAttribute('aria-label', pinBtn.title);
+      pinBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        togglePin(repo);
+      });
+      header.appendChild(pinBtn);
     }
 
     // CLIGNOTEMENT DORÉ DU DERNIER DÉPÔT DUPLIQUÉ
@@ -4282,14 +4641,16 @@ function downloadViaLink(filename, content) {
 function openNewFileModal(owner, repo, branch) {
   const tok = store.getItem(LS_KEYS.TOKEN);
   if (!tok) { showNotification('Token manquant', 'danger'); return; }
-  newFileState = { owner, repo, branch };
-  byId('newFileTitle').textContent = repo + ' — Nouveau fichier';
+  newFileState = { owner, repo, branch, dir: repoDir[repo] || '' };
+  byId('newFileTitle').textContent = repo + (newFileState.dir ? ' / ' + newFileState.dir : '') + ' — Nouveau fichier';
   byId('newFileName').value = '';
   byId('newFileExt').value = '';
   byId('newFileContent').value = '';
   const st = byId('newFileStatus');
   st.textContent = ''; st.style.color = '#64748b';
   byId('newFileSaveBtn').disabled = false;
+  const upBtn = byId('newFileUploadBtn');
+  if (upBtn) upBtn.disabled = false;
   byId('newFileModal').classList.add('visible');
   setTimeout(() => byId('newFileName').focus(), 60);
 }
@@ -4302,6 +4663,7 @@ function closeNewFileModal() {
 async function saveNewFile() {
   const tok = store.getItem(LS_KEYS.TOKEN);
   if (!tok || !newFileState.owner) return;
+  const st = Object.assign({}, newFileState);
 
   const nameInput = byId('newFileName');
   const extInput = byId('newFileExt');
@@ -4309,32 +4671,37 @@ async function saveNewFile() {
   const statusEl = byId('newFileStatus');
   const saveBtn = byId('newFileSaveBtn');
 
-  let name = nameInput.value.trim();
+  let name = nameInput.value.trim().replace(/^\/+/, '');
   let ext = extInput.value.trim();
   const content = contentInput.value;
 
   if (!name) { showNotification('Nom du fichier requis', 'danger'); nameInput.focus(); return; }
-  if (name.includes('/')) { showNotification('Pas de sous-dossier', 'danger'); return; }
+  if (/\/\/|\/$/.test(name) || name.split('/').some(seg => seg === '.' || seg === '..')) {
+    showNotification('Chemin invalide', 'danger'); nameInput.focus(); return;
+  }
   if (ext && !ext.startsWith('.')) ext = '.' + ext;
 
   let filename = name;
   if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) filename = name + ext;
+  const fullPath = (st.dir ? st.dir + '/' : '') + filename;
 
   statusEl.style.color = '#fcd34d';
   statusEl.textContent = 'Enregistrement...';
   saveBtn.disabled = true;
-  const busyRepo = newFileState.repo;
+  const busyRepo = st.repo;
   setRepoBusy(busyRepo, true);
 
   try {
     let existingSha = null;
-    const getR = await ghFetch(GH_API + '/repos/' + newFileState.owner + '/' + newFileState.repo + '/contents/' + filename + '?ref=' + newFileState.branch, {
-      headers: { 'Authorization': 'token ' + tok }
+    const fileUrl = GH_API + '/repos/' + st.owner + '/' + st.repo + '/contents/' + encodePath(fullPath);
+    const getR = await ghFetch(fileUrl + '?ref=' + encodeURIComponent(st.branch), {
+      headers: { 'Authorization': 'token ' + tok },
+      cache: 'no-cache'
     });
     if (getR.ok) {
       const d = await getR.json();
       existingSha = d.sha;
-      if (!confirm('Le fichier "' + filename + '" existe déjà. L\'écraser ?')) {
+      if (!confirm('Le fichier "' + fullPath + '" existe déjà. L\'écraser ?')) {
         statusEl.textContent = '';
         saveBtn.disabled = false;
         return;
@@ -4345,13 +4712,13 @@ async function saveNewFile() {
 
     const b64 = utf8ToB64(content);
     const putBody = {
-      message: existingSha ? ('Hubcode: update ' + filename + ' via NEW') : ('Hubcode: create ' + filename + ' via NEW'),
+      message: existingSha ? ('Hubcode: update ' + fullPath + ' via NEW') : ('Hubcode: create ' + fullPath + ' via NEW'),
       content: b64,
-      branch: newFileState.branch
+      branch: st.branch
     };
     if (existingSha) putBody.sha = existingSha;
 
-    const putR = await ghFetch(GH_API + '/repos/' + newFileState.owner + '/' + newFileState.repo + '/contents/' + filename, {
+    const putR = await ghFetch(fileUrl, {
       method: 'PUT',
       headers: { 'Authorization': 'token ' + tok, 'Content-Type': 'application/json' },
       body: JSON.stringify(putBody)
@@ -4364,20 +4731,9 @@ async function saveNewFile() {
 
     statusEl.style.color = '#4ade80';
     statusEl.textContent = existingSha ? '✓ Mis à jour' : '✓ Créé';
-    showNotification(filename + ' ' + (existingSha ? 'mis à jour' : 'créé'), 'success');
+    showNotification(fullPath + ' ' + (existingSha ? 'mis à jour' : 'créé'), 'success');
 
-    const repoName = newFileState.repo;
-    const ownerName = newFileState.owner;
-    const branchName = newFileState.branch;
-    delete fileCache[repoName];
-    const filesRow = byId('files-' + repoName);
-    if (filesRow) {
-      const files = await loadFilesForRepo(ownerName, repoName, branchName, tok);
-      filesRow.innerHTML = '';
-      if (files && files.length > 0) {
-        files.forEach(fn => filesRow.appendChild(createFileButton(ownerName, repoName, fn, branchName)));
-      }
-    }
+    await refreshRepoFiles(st.owner, st.repo, st.branch);
     setTimeout(closeNewFileModal, 700);
   } catch(e) {
     statusEl.style.color = '#f87171';
@@ -4386,6 +4742,92 @@ async function saveNewFile() {
   } finally {
     saveBtn.disabled = false;
     setRepoBusy(busyRepo, false);
+  }
+}
+/* ========================================================= IMPORT DEPUIS LE TÉLÉPHONE ========================================================= */
+function pickUploadFiles() {
+  if (!newFileState.owner) return;
+  haptic(6);
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.className = 'hidden-input';
+  input.onchange = function() {
+    const list = Array.from(input.files || []);
+    if (list.length) uploadPickedFiles(list);
+  };
+  document.body.appendChild(input);
+  input.click();
+  input.remove();
+}
+function readFileAsB64(file) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function() {
+      const s = String(reader.result || '');
+      const i = s.indexOf(',');
+      resolve(i === -1 ? '' : s.slice(i + 1));
+    };
+    reader.onerror = function() { reject(new Error('Lecture impossible : ' + file.name)); };
+    reader.readAsDataURL(file);
+  });
+}
+async function uploadPickedFiles(list) {
+  const st = Object.assign({}, newFileState);
+  const tok = store.getItem(LS_KEYS.TOKEN);
+  if (!tok || !st.owner) return;
+
+  const MAX = 25 * 1024 * 1024;
+  const ok = list.filter(function(f) { return f.size <= MAX; });
+  const skipped = list.length - ok.length;
+  if (skipped) showNotification(skipped + ' fichier(s) de plus de 25 Mo ignoré(s)', 'warning');
+  if (!ok.length) return;
+
+  const prefix = st.dir ? st.dir + '/' : '';
+  const listing = st.dir
+    ? ((dirCache[st.repo + ':' + st.dir] || {}).all || [])
+    : (allFilesCache[st.repo] || []);
+  const clash = ok.filter(function(f) { return listing.indexOf(f.name) !== -1; }).map(function(f) { return f.name; });
+  if (clash.length && !confirm('Remplacer ' + (clash.length > 1 ? 'ces fichiers existants' : 'ce fichier existant') + ' ?\n\n' + clash.join('\n'))) return;
+
+  const statusEl = byId('newFileStatus');
+  const upBtn = byId('newFileUploadBtn');
+  const saveBtn = byId('newFileSaveBtn');
+  if (upBtn) upBtn.disabled = true;
+  saveBtn.disabled = true;
+  statusEl.style.color = '#fcd34d';
+  setRepoBusy(st.repo, true);
+  showTracker(st.repo);
+  addLog(st.repo, 'Import de ' + ok.length + ' fichier(s) vers ' + (st.dir || 'la racine') + '...', 'step');
+
+  try {
+    const files = [];
+    for (let i = 0; i < ok.length; i++) {
+      statusEl.textContent = 'Lecture ' + (i + 1) + '/' + ok.length + '...';
+      files.push({ path: prefix + ok[i].name, b64: await readFileAsB64(ok[i]) });
+    }
+    statusEl.textContent = 'Envoi...';
+    const names = ok.map(function(f) { return f.name; });
+    const message = 'Hubcode: import ' + (names.length === 1
+      ? prefix + names[0]
+      : names.length + ' fichiers dans ' + (st.dir || 'la racine'));
+    const sha = await pushFilesInOneCommit(st.owner, st.repo, st.branch, tok, files, message, st.repo);
+    addLog(st.repo, '✅ ' + names.length + ' fichier(s) importé(s)', 'success');
+    statusEl.style.color = '#4ade80';
+    statusEl.textContent = '✓ Importé';
+    showNotification(names.length === 1 ? names[0] + ' importé' : names.length + ' fichiers importés', 'success');
+    try { watchPagesDeploy(st.owner, st.repo, new Response(JSON.stringify({ commit: { sha: sha } }))); } catch (e) {}
+    await refreshRepoFiles(st.owner, st.repo, st.branch);
+    setTimeout(closeNewFileModal, 700);
+  } catch (err) {
+    addLog(st.repo, 'ERREUR : ' + err.message, 'error');
+    statusEl.style.color = '#f87171';
+    statusEl.textContent = 'Erreur : ' + err.message;
+    showNotification('Échec import : ' + err.message, 'danger');
+  } finally {
+    if (upBtn) upBtn.disabled = false;
+    saveBtn.disabled = false;
+    setRepoBusy(st.repo, false);
   }
 }
 function openDupModal(owner, repo, branch) {
@@ -5402,7 +5844,13 @@ document.addEventListener('visibilitychange', function() { syncWakeLock(); });
   byId('repoSearch').value = '';
   byId('searchClear').classList.remove('show');
   updateRepoCount();
-  if (savedToken && getOpt('autoLoad')) {
+  if (savedToken && loadRepoCache(savedToken)) {
+    // Démarrage instantané : affichage du cache, mise à jour en arrière-plan
+    filterRepositories();
+    updateRepoCount();
+    hideConnectionCard();
+    if (getOpt('autoLoad')) setTimeout(() => { fetchRepositories({ silent: true }); }, 300);
+  } else if (savedToken && getOpt('autoLoad')) {
     setTimeout(() => { fetchRepositories(); }, 150);
   }
   if ('serviceWorker' in navigator) {
