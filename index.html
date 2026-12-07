@@ -925,7 +925,7 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
 
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
-          <input type="text" id="repoSearch" class="search-field" placeholder="Rechercher un dépôt..." oninput="filterRepositories()" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <input type="text" id="repoSearch" class="search-field" placeholder="Rechercher un dépôt..." oninput="onRepoSearchInput()" enterkeyhint="search" autocomplete="off" spellcheck="false" autocapitalize="off">
           <button class="search-clear" id="searchClear" onclick="clearSearch()" title="Effacer">✕</button>
         </div>
 
@@ -1468,6 +1468,20 @@ function showNotification(msg, type) {
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+/* Copie compatible iPhone : le presse-papiers est réservé pendant le clic, le texte arrive ensuite */
+async function copyTextFromPromise(textPromise) {
+  if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+    try {
+      const item = new ClipboardItem({
+        'text/plain': textPromise.then(function(t) { return new Blob([t], { type: 'text/plain' }); })
+      });
+      await navigator.clipboard.write([item]);
+      return;
+    } catch (e) {}
+  }
+  const text = await textPromise;
+  await navigator.clipboard.writeText(text);
+}
 
 /* ========================================================= FETCH AVEC TIMEOUT ========================================================= */
 async function ghFetch(url, options = {}, customTimeout = FETCH_TIMEOUT_MS) {
@@ -1659,7 +1673,14 @@ async function fetchAllRepositories(tok) {
     const resp = await ghFetch(url, { headers: { 'Authorization': 'token ' + tok } });
     if (!resp.ok) {
       if (resp.status === 401) throw new Error('Token invalide ou expiré');
-      if (resp.status === 403) throw new Error('Limite API atteinte');
+      if (resp.status === 403 || resp.status === 429) {
+        const remaining = resp.headers.get('x-ratelimit-remaining');
+        const reset = parseInt(resp.headers.get('x-ratelimit-reset') || '0', 10);
+        if (remaining === '0' && reset) {
+          throw new Error('Limite API atteinte — réessaie vers ' + new Date(reset * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+        }
+        throw new Error(resp.status === 429 ? 'Limite API atteinte' : 'Accès refusé : vérifie les droits du token');
+      }
       throw new Error('Impossible de récupérer les dépôts (HTTP ' + resp.status + ')');
     }
     const data = await resp.json();
@@ -1685,23 +1706,25 @@ async function fetchRepositories() {
   loadBtn.disabled = true;
   loadBtn.querySelector('span:last-child').textContent = 'CHARGEMENT...';
 
+  let failed = false;
   try {
     const all = await fetchAllRepositories(token);
     allRepositories = all;
-    // Refresh cache/tracker
+    // Rechargement complet : on vide tous les caches
     fileCache = {};
-    renderRepos(allRepositories);
+    allFilesCache = {};
+    linesCache = {};
+    filterRepositories();
     updateRepoCount();
     showNotification(allRepositories.length + ' dépôts chargés', 'success');
-    // Load file lists for each visible repo
-    loadFilesForVisibleRepos();
     hideConnectionCard();
   } catch(err) {
+    failed = true;
     showNotification(err.message, 'danger');
-    byId('statusBadge').classList.add('err');
     showConnectionCard();
   } finally {
     setActivityState(false);
+    if (failed) byId('statusBadge').classList.add('err');
     loadBtn.disabled = false;
     loadBtn.querySelector('span:last-child').textContent = 'CHARGER LES DÉPÔTS';
   }
@@ -1728,30 +1751,56 @@ async function loadFilesForRepo(owner, repo, branch, tok) {
     return files;
   } catch(e) { return []; }
 }
+/* File d'attente : au plus `max` requêtes GitHub en même temps */
+function createLimiter(max) {
+  let active = 0;
+  const queue = [];
+  const pump = function() {
+    while (active < max && queue.length) {
+      const job = queue.shift();
+      active++;
+      Promise.resolve()
+        .then(job.fn)
+        .then(job.resolve, job.reject)
+        .finally(function() { active--; pump(); });
+    }
+  };
+  return function(fn) {
+    return new Promise(function(resolve, reject) {
+      queue.push({ fn: fn, resolve: resolve, reject: reject });
+      pump();
+    });
+  };
+}
+const bgLimit = createLimiter(6);
+let filesLoadRunId = 0;
 
 async function loadFilesForVisibleRepos() {
   refreshBusyRepos();
   const tok = store.getItem(LS_KEYS.TOKEN);
   if (!tok) return;
-  const promises = allRepositories.map(repo =>
-    loadFilesForRepo(repo.owner.login, repo.name, repo.default_branch, tok)
-  );
-  const results = await Promise.all(promises);
-  results.forEach((files, i) => {
-    const repoName = allRepositories[i].name;
+  const runId = ++filesLoadRunId;
+  const repos = allRepositories.filter(function(r) { return !!byId('repo-' + r.name); });
+  const renderOne = (files, i) => {
+    if (runId !== filesLoadRunId) return;
+    const repo = repos[i];
+    const repoName = repo.name;
     const filesRow = document.getElementById('files-' + repoName);
     if (filesRow) {
-      filesRow.innerHTML = '';
       if (files && files.length > 0) {
-        files.forEach(filename => filesRow.appendChild(
-          createFileButton(allRepositories[i].owner.login, repoName, filename, allRepositories[i].default_branch)
+        const frag = document.createDocumentFragment();
+        files.forEach(filename => frag.appendChild(
+          createFileButton(repo.owner.login, repoName, filename, repo.default_branch)
         ));
+        filesRow.innerHTML = '';
+        filesRow.appendChild(frag);
       } else {
         filesRow.innerHTML = '<span class="file-loading-placeholder">(aucun fichier affichable)</span>';
       }
       if (files && files.indexOf('index.html') !== -1) {
-        loadIndexLineCount(allRepositories[i].owner.login, repoName, allRepositories[i].default_branch, tok)
-          .then(count => updateLinesBadge(repoName, count));
+        bgLimit(() => loadIndexLineCount(repo.owner.login, repoName, repo.default_branch, tok))
+          .then(count => updateLinesBadge(repoName, count))
+          .catch(() => {});
       } else {
         updateLinesBadge(repoName, null);
       }
@@ -1761,20 +1810,26 @@ async function loadFilesForVisibleRepos() {
       const repoEl = byId('repo-' + repoName);
       if (repoEl) repoEl.classList.toggle('repo-incomplete', !complete);
     }
-  });
+  };
+  await Promise.all(repos.map((repo, i) => {
+    if (fileCache[repo.name]) {
+      renderOne(fileCache[repo.name], i);
+      return null;
+    }
+    return bgLimit(() => runId === filesLoadRunId
+        ? loadFilesForRepo(repo.owner.login, repo.name, repo.default_branch, tok)
+        : null)
+      .then(files => { if (files) renderOne(files, i); })
+      .catch(() => {});
+  }));
 }
 async function loadIndexLineCount(owner, repo, branch, tok) {
   if (!getOpt('lines')) return null;
   const key = owner + '/' + repo;
   if (Object.prototype.hasOwnProperty.call(linesCache, key)) return linesCache[key];
   try {
-    const resp = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/index.html?ref=' + branch, {
-      headers: { 'Authorization': 'token ' + tok }
-    });
-    if (!resp.ok) { linesCache[key] = null; return null; }
-    const data = await resp.json();
-    const content = b64ToUtf8(data.content);
-    const count = (content.match(/\n/g) || []).length + 1;
+    const f = await ghReadTextFile(owner, repo, 'index.html', branch, tok);
+    const count = (f.text.match(/\n/g) || []).length + 1;
     linesCache[key] = count;
     return count;
   } catch(e) {
@@ -1822,8 +1877,16 @@ function filterRepositories() {
   }
   loadFilesForVisibleRepos();
 }
+let searchDebounceTimer = null;
+function onRepoSearchInput() {
+  const q = byId('repoSearch').value;
+  byId('searchClear').classList.toggle('show', !!q);
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(filterRepositories, 180);
+}
 
 function clearSearch(){
+  clearTimeout(searchDebounceTimer);
   byId('repoSearch').value = '';
   store.removeItem(LS_KEYS.SEARCH);
   byId('searchClear').classList.remove('show');
@@ -1921,7 +1984,8 @@ function addLog(repoName, message, status) {
   t.scrollTop = t.scrollHeight;
 }
 function disableBackBtn(repoName, disabled) {
-  const btn = document.querySelector('#repo-' + repoName + ' .btn-back');
+  const repoEl = byId('repo-' + repoName);
+  const btn = repoEl ? repoEl.querySelector('.btn-back') : null;
   if (btn) btn.disabled = disabled;
 }
 let repoBusyCount = {};
@@ -2094,7 +2158,8 @@ function toggleUpMode(buttonEl, repoName) {
 function disableUpModeForRepo(repoName) {
   if (upModeState[repoName]) {
     upModeState[repoName] = false;
-    const upBtn = document.querySelector('#repo-' + repoName + ' .btn-up');
+    const repoEl = byId('repo-' + repoName);
+    const upBtn = repoEl ? repoEl.querySelector('.btn-up') : null;
     if (upBtn) upBtn.classList.remove('btn-up-active');
     addLog(repoName, 'Mode UP désactivé automatiquement', 'warning');
   }
@@ -2103,7 +2168,7 @@ function disableUpModeForRepo(repoName) {
 /* ========================================================= FILE ACTION ========================================================= */
 async function handleFileAction(owner, repo, filename, branch, buttonElement) {
   if (!fileCache[repo]) {
-    await loadFilesForRepo(owner, repo, branch, store.getItem(LS_KEYS.TOKEN));
+    loadFilesForRepo(owner, repo, branch, store.getItem(LS_KEYS.TOKEN));
   }
   if (upModeState[repo]) {
     await pasteToGitFile(owner, repo, filename, branch, buttonElement);
@@ -2598,6 +2663,23 @@ async function hcReadFile(owner, repo, branch, tok, path) {
     }
   }
   return { b64: b64, sha: d.sha };
+}
+/* Lit un fichier texte, y compris au-delà de 1 Mo (repli sur l'API blob) */
+async function ghReadTextFile(owner, repo, path, ref, tok) {
+  const base = GH_API + '/repos/' + owner + '/' + repo;
+  const url = base + '/contents/' + path + (ref ? '?ref=' + encodeURIComponent(ref) : '');
+  const r = await ghFetch(url, { headers: { 'Authorization': 'token ' + tok } });
+  if (r.status === 404) throw new Error('Fichier introuvable');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json();
+  let b64 = (d.content || '').replace(/\s/g, '');
+  if (!b64 && d.sha && d.size > 0) {
+    const br = await ghFetch(base + '/git/blobs/' + d.sha, { headers: { 'Authorization': 'token ' + tok } }, 60000);
+    if (!br.ok) throw new Error('Fichier trop lourd (HTTP ' + br.status + ')');
+    const bd = await br.json();
+    b64 = (bd.content || '').replace(/\s/g, '');
+  }
+  return { text: b64 ? b64ToUtf8(b64) : '', sha: d.sha };
 }
 function hcPngSize(b64) {
   try {
@@ -3678,15 +3760,10 @@ async function copyGitFile(owner, repo, filename) {
   const tok = store.getItem(LS_KEYS.TOKEN);
   setActivityState(true, 'COPY');
   try {
-    const r = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + filename, {
-      headers: { 'Authorization': 'token ' + tok }
-    });
-    if (!r.ok) throw new Error('Fichier introuvable');
-    const d = await r.json();
-    const content = b64ToUtf8(d.content);
-    await navigator.clipboard.writeText(content);
+    const textPromise = ghReadTextFile(owner, repo, filename, null, tok).then(f => f.text);
+    await copyTextFromPromise(textPromise);
     showNotification(filename.toUpperCase() + ' copié', 'success');
-  } catch(e) { showNotification(e.message, 'danger'); }
+  } catch(e) { showNotification(e.message || 'Copie impossible', 'danger'); }
   finally { setActivityState(false); }
 }
 
@@ -3929,9 +4006,11 @@ function renderRepos(repos, query) {
 
 /* ========================================================= ÉDITEUR ========================================================= */
 function autoGrow(ta) {
+  const wrap = ta.parentElement;
+  const top = wrap ? wrap.scrollTop : 0;
   ta.style.height = 'auto';
-  void ta.offsetHeight;
   ta.style.height = ta.scrollHeight + 'px';
+  if (wrap) wrap.scrollTop = top;
 }
 
 function rebuildHighlight() {
@@ -3941,7 +4020,10 @@ function rebuildHighlight() {
   const q = editorState.search.query;
 
   if (!q) {
-    if (hl.textContent !== (text || ' ')) hl.textContent = text || ' ';
+    if (hl.firstChild) hl.textContent = '';
+    editorState.search.matches = [];
+    editorState.search.currentIndex = -1;
+    updateSearchCount();
     return;
   }
 
@@ -4048,19 +4130,19 @@ async function openEditor(owner, repo, filename, branch) {
   modal.classList.add('visible');
 
   try {
-    const r = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + filename + '?ref=' + branch, {
-      headers: { 'Authorization': 'token ' + tok }
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    const content = b64ToUtf8(d.content);
+    const f = await ghReadTextFile(owner, repo, filename, branch, tok);
+    if (editorState.repo !== repo || editorState.filename !== filename) return;
+    const content = f.text;
     editorState.originalContent = content;
     ta.value = content;
     ta.disabled = false; saveBtn.disabled = false;
+    byId('editorTextareaWrap').scrollTop = 0;
     updateEditorLineCount(content);
     autoGrow(ta);
     rebuildHighlight();
-    setTimeout(() => ta.focus(), 60);
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      setTimeout(() => ta.focus({ preventScroll: true }), 60);
+    }
   } catch(e) {
     statusEl.style.color = '#f87171';
     statusEl.textContent = 'Erreur : ' + e.message;
@@ -4075,12 +4157,19 @@ function updateEditorLineCount(text) {
 }
 
 function closeEditor() {
+  const ta = byId('editorTextarea');
+  if (editorState.owner && ta && !ta.disabled && ta.value !== editorState.originalContent) {
+    if (!confirm('Modifications non enregistrées. Fermer quand même ?')) return;
+  }
   byId('editorModal').classList.remove('visible');
   editorState = {
     owner: null, repo: null, filename: null, branch: null,
     originalContent: '',
     search: { query: '', matches: [], currentIndex: -1 }
   };
+  if (ta) { ta.value = ''; ta.style.height = ''; }
+  const hl = byId('editorHighlight');
+  if (hl) hl.textContent = '';
 }
 
 async function saveEditor() {
@@ -5231,14 +5320,23 @@ document.addEventListener('DOMContentLoaded', () => {
   const nextBtn = byId('editorNextBtn');
   const closeSearchBtn = byId('editorSearchCloseBtn');
 
-  searchInput.addEventListener('input', () => performSearch(searchInput.value));
+  let searchTimer = null;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => performSearch(searchInput.value), 120);
+  });
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (editorState.search.query !== searchInput.value) {
+        clearTimeout(searchTimer);
+        performSearch(searchInput.value);
+        return;
+      }
       if (e.shiftKey) prevMatch(); else nextMatch();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      if (searchInput.value) { searchInput.value = ''; performSearch(''); }
+      if (searchInput.value) { clearTimeout(searchTimer); searchInput.value = ''; performSearch(''); }
       else searchInput.blur();
     }
   });
@@ -5248,7 +5346,21 @@ document.addEventListener('DOMContentLoaded', () => {
     searchInput.value = ''; performSearch(''); searchInput.focus();
   });
 
-ta.addEventListener('input', () => { autoGrow(ta); rebuildHighlight(); updateEditorLineCount(ta.value); });
+let taRaf = 0;
+let hlTimer = null;
+ta.addEventListener('input', () => {
+  if (!taRaf) {
+    taRaf = requestAnimationFrame(() => {
+      taRaf = 0;
+      autoGrow(ta);
+      updateEditorLineCount(ta.value);
+    });
+  }
+  if (editorState.search.query) {
+    clearTimeout(hlTimer);
+    hlTimer = setTimeout(rebuildHighlight, 150);
+  }
+});
   ta.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault(); searchInput.focus(); searchInput.select();
