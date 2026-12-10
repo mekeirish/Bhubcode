@@ -5224,7 +5224,8 @@ async function confirmUploadQueue() {
   showTracker(st.repo);
   addLog(st.repo, 'Import de ' + items.length + ' fichier(s) vers ' + (st.dir || 'la racine') + '...', 'step');
 
-  const MAX = 25 * 1024 * 1024;
+  const MAX_MB = 50;
+  const MAX = MAX_MB * 1024 * 1024;
   let done = false;
   try {
     const files = [];
@@ -5233,7 +5234,11 @@ async function confirmUploadQueue() {
       statusEl.textContent = 'Préparation ' + (i + 1) + '/' + items.length + '...';
       const convert = uploadNeedsConvert(it);
       const blob = convert ? await convertUploadImage(it) : it.file;
-      if (blob.size > MAX) throw new Error(names[i] + ' dépasse 25 Mo (choisis une taille plus petite)');
+      if (blob.size > MAX) {
+        const isImg = !!(it.file && it.file.type && it.file.type.indexOf('image/') === 0);
+        throw new Error(names[i] + ' fait ' + fmtBytes(blob.size) + ' (limite ' + MAX_MB + ' Mo). ' +
+          (isImg ? 'Choisis une taille plus petite.' : 'Compresse-le avant de l\'importer.'));
+      }
       files.push({ path: prefix + names[i], b64: await blobToB64(blob) });
       addLog(st.repo, names[i] + ' prêt — ' + fmtBytes(blob.size) +
         (convert ? ' (converti, ' + fmtBytes(it.file.size) + ' à l\'origine)' : ''), 'success');
