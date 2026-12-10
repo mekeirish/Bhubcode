@@ -278,6 +278,74 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
   padding:6px 10px; text-transform:none; letter-spacing:0;
   color:#a5b4fc; border-color:rgba(165,180,252,.25); background:rgba(165,180,252,.08);
 }
+/* ========================================================= IMPORT : VÉRIFICATION AVANT ENVOI ========================================================= */
+.upload-review{ display:none; flex-direction:column; gap:8px; min-height:0; flex:1; }
+#newFileModal.reviewing .upload-review{ display:flex; }
+#newFileModal.reviewing .new-file-inputs,
+#newFileModal.reviewing #newFileContent,
+#newFileModal.reviewing #newFileUploadBtn,
+#newFileModal.reviewing .editor-actions:not(.upload-actions){ display:none; }
+.upload-review.locked .upload-list,
+.upload-review.locked .upload-add{ pointer-events:none; opacity:.55; }
+.upload-review-head{
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:0 2px; font-size:10px; font-weight:800; color:#94a3b8;
+  text-transform:uppercase; letter-spacing:.06em;
+}
+.upload-review-head span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.upload-add{
+  flex:0 0 auto; height:32px; padding:0 12px; border-radius:9px;
+  border:1px solid rgba(34,197,94,.3); background:rgba(34,197,94,.08);
+  color:#86efac; font-size:10px; font-weight:800; letter-spacing:.04em;
+}
+.upload-add:active{ transform:scale(.95); }
+.upload-list{
+  display:flex; flex-direction:column; gap:8px;
+  overflow-y:auto; max-height:56vh; min-height:0;
+  -webkit-overflow-scrolling:touch;
+}
+.upload-item{
+  display:flex; align-items:center; gap:10px; padding:8px;
+  border-radius:12px; background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.07);
+}
+.upload-thumb{
+  flex:0 0 56px; width:56px; height:56px; border-radius:10px; overflow:hidden;
+  background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.08);
+  display:flex; align-items:center; justify-content:center;
+  font-size:9px; font-weight:800; color:#94a3b8; letter-spacing:.04em;
+}
+.upload-thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.upload-main{ flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.upload-name-row{ display:flex; gap:6px; }
+.upload-name{
+  flex:1; min-width:0; height:38px; border-radius:9px;
+  background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.08);
+  color:#f8fafc; padding:0 10px; font-size:16px; outline:none;
+}
+.upload-name:focus{ border-color:rgba(34,197,94,.6); }
+.upload-name.invalid{ border-color:rgba(239,68,68,.75); background:rgba(239,68,68,.08); }
+.upload-ext{
+  flex:0 0 84px; width:84px; height:38px; border-radius:9px;
+  background:rgba(0,0,0,.45); border:1px solid rgba(34,197,94,.25);
+  color:#86efac; font-size:16px; font-weight:800; padding:0 6px; outline:none;
+  color-scheme:dark;
+}
+.upload-meta-row{ display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; }
+.upload-meta{ font-size:9px; color:#64748b; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.upload-meta.conv{ color:#fcd34d; }
+.upload-size{
+  flex:0 0 auto; max-width:128px; height:30px; border-radius:8px;
+  background:rgba(0,0,0,.4); border:1px solid rgba(255,255,255,.08);
+  color:#cbd5e1; font-size:16px; padding:0 4px; outline:none; color-scheme:dark;
+}
+.upload-size:disabled{ opacity:.35; }
+.upload-remove{
+  flex:0 0 32px; width:32px; height:32px; border-radius:9px; padding:0;
+  border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.04);
+  color:#94a3b8; font-size:12px;
+}
+.upload-remove:active{ background:rgba(239,68,68,.15); color:#fca5a5; }
 
 /* File buttons row (dynamic, wraps) */
 .repo-files-row{
@@ -1210,6 +1278,17 @@ button{ -webkit-user-select:none; user-select:none; cursor:pointer; }
                   autocapitalize="off" autocorrect="off"
                   placeholder="Contenu du fichier..."></textarea>
         <button type="button" class="editor-btn editor-download" id="newFileUploadBtn" onclick="pickUploadFiles()">📎 Importer depuis le téléphone</button>
+        <div class="upload-review" id="uploadReview">
+            <div class="upload-review-head">
+                <span id="uploadReviewTitle">Fichiers à importer</span>
+                <button type="button" class="upload-add" onclick="pickUploadFiles()">＋ Ajouter</button>
+            </div>
+            <div class="upload-list" id="uploadList"></div>
+            <div class="editor-actions upload-actions">
+                <button type="button" class="editor-btn editor-save" id="uploadSendBtn" onclick="confirmUploadQueue()">⬆ Envoyer</button>
+                <button type="button" class="editor-btn editor-close" onclick="cancelUploadQueue()">Annuler</button>
+            </div>
+        </div>
 
         <div class="editor-actions">
             <button class="editor-btn editor-save" id="newFileSaveBtn" onclick="saveNewFile()">💾 Enregistrer</button>
@@ -4641,6 +4720,7 @@ function downloadViaLink(filename, content) {
 function openNewFileModal(owner, repo, branch) {
   const tok = store.getItem(LS_KEYS.TOKEN);
   if (!tok) { showNotification('Token manquant', 'danger'); return; }
+  clearUploadQueue();
   newFileState = { owner, repo, branch, dir: repoDir[repo] || '' };
   byId('newFileTitle').textContent = repo + (newFileState.dir ? ' / ' + newFileState.dir : '') + ' — Nouveau fichier';
   byId('newFileName').value = '';
@@ -4657,6 +4737,7 @@ function openNewFileModal(owner, repo, branch) {
 
 function closeNewFileModal() {
   byId('newFileModal').classList.remove('visible');
+  clearUploadQueue();
   newFileState = { owner: null, repo: null, branch: null };
 }
 
@@ -4772,50 +4853,404 @@ function readFileAsB64(file) {
     reader.readAsDataURL(file);
   });
 }
-async function uploadPickedFiles(list) {
+/* Les fichiers choisis vont d'abord dans la liste de vérification (nom, extension, taille) */
+function uploadPickedFiles(list) {
+  list.forEach(function(file) { uploadQueue.push(makeUploadItem(file)); });
+  haptic(8);
+  renderUploadQueue();
+}
+const UPLOAD_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+const UPLOAD_SIZE_STEPS = [2560, 1920, 1280, 800, 512];
+let uploadQueue = [];
+let uploadSeq = 0;
+let uploadBusy = false;
+function extToFormat(ext) {
+  const e = String(ext || '').toLowerCase();
+  if (e === 'jpg' || e === 'jpeg') return 'jpeg';
+  if (e === 'png') return 'png';
+  if (e === 'webp') return 'webp';
+  return null;
+}
+function makeUploadItem(file) {
+  const name = file.name || 'fichier';
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const rawExt = dot > 0 ? name.slice(dot + 1) : '';
+  const type = String(file.type || '').toLowerCase();
+  const isImage = type.indexOf('image/') === 0 && type !== 'image/svg+xml';
+  const srcFmt = (type === 'image/jpeg' || type === 'image/jpg') ? 'jpeg'
+    : type === 'image/png' ? 'png'
+    : type === 'image/webp' ? 'webp'
+    : null;
+
+  let ext = rawExt;
+  if (isImage) {
+    ext = rawExt.toLowerCase();
+    if (UPLOAD_IMAGE_EXTS.indexOf(ext) === -1) {
+      if (srcFmt) ext = srcFmt === 'jpeg' ? 'jpg' : srcFmt;
+      else if (!ext || /^(heic|heif)$/.test(ext)) ext = 'jpg';
+    }
+  }
+
+  return {
+    id: ++uploadSeq,
+    file: file,
+    isImage: isImage,
+    srcFmt: srcFmt,
+    origExt: rawExt.toLowerCase(),
+    url: isImage ? URL.createObjectURL(file) : null,
+    w: 0,
+    h: 0,
+    base: base,
+    ext: ext,
+    maxSide: 0
+  };
+}
+function uploadNeedsConvert(it) {
+  if (!it.isImage) return false;
+  const fmt = extToFormat(it.ext);
+  if (!fmt) return false;
+  if (fmt !== it.srcFmt) return true;
+  if (!it.maxSide) return false;
+  return it.w ? Math.max(it.w, it.h) > it.maxSide : true;
+}
+function fmtBytes(n) {
+  if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' Ko';
+  return (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+}
+function uploadFinalName(it) {
+  const base = String(it.base || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').trim();
+  const ext = String(it.ext || '').trim().replace(/^\.+/, '');
+  if (!base) return '';
+  if (!ext || base.toLowerCase().endsWith('.' + ext.toLowerCase())) return base;
+  return base + '.' + ext;
+}
+function refreshUploadMeta(it, row) {
+  const meta = row.querySelector('.upload-meta');
+  const sizeSel = row.querySelector('.upload-size');
+  if (!meta) return;
+  const parts = [];
+  if (it.w && it.h) parts.push(it.w + '×' + it.h);
+  parts.push(fmtBytes(it.file.size));
+
+  let conv = false;
+  if (it.isImage) {
+    const fmt = extToFormat(it.ext);
+    if (sizeSel) sizeSel.disabled = !fmt;
+    if (uploadNeedsConvert(it)) {
+      conv = true;
+      const tags = [];
+      if (fmt !== it.srcFmt) tags.push(fmt.toUpperCase());
+      if (it.maxSide && (!it.w || Math.max(it.w, it.h) > it.maxSide)) tags.push(it.maxSide + ' px');
+      parts.push('⚙ ' + tags.join(' · '));
+    } else {
+      parts.push('✓ original');
+    }
+  }
+  meta.textContent = parts.join(' · ');
+  meta.classList.toggle('conv', conv);
+}
+function buildUploadItem(it) {
+  const row = document.createElement('div');
+  row.className = 'upload-item';
+  row.dataset.id = String(it.id);
+
+  // Vignette
+  const thumb = document.createElement('div');
+  thumb.className = 'upload-thumb';
+  if (it.isImage && it.url) {
+    const im = document.createElement('img');
+    im.alt = '';
+    im.decoding = 'async';
+    im.onerror = function() { thumb.textContent = (it.origExt || 'IMG').slice(0, 4).toUpperCase(); };
+    im.src = it.url;
+    thumb.appendChild(im);
+  } else {
+    thumb.textContent = (it.ext || '?').slice(0, 4).toUpperCase();
+  }
+
+  const main = document.createElement('div');
+  main.className = 'upload-main';
+
+  // Nom + extension
+  const nameRow = document.createElement('div');
+  nameRow.className = 'upload-name-row';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'upload-name';
+  nameInput.value = it.base;
+  nameInput.placeholder = 'Nom du fichier';
+  nameInput.setAttribute('autocomplete', 'off');
+  nameInput.setAttribute('autocapitalize', 'off');
+  nameInput.setAttribute('autocorrect', 'off');
+  nameInput.spellcheck = false;
+  nameInput.addEventListener('input', function() {
+    it.base = nameInput.value;
+    nameInput.classList.remove('invalid');
+  });
+  nameInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') nameInput.blur(); });
+
+  let extEl;
+  if (it.isImage) {
+    extEl = document.createElement('select');
+    extEl.className = 'upload-ext';
+    const opts = UPLOAD_IMAGE_EXTS.slice();
+    if (it.origExt && opts.indexOf(it.origExt) === -1) opts.push(it.origExt);
+    opts.forEach(function(e) {
+      const o = document.createElement('option');
+      o.value = e;
+      o.textContent = UPLOAD_IMAGE_EXTS.indexOf(e) === -1 ? e.toUpperCase() + ' (orig.)' : e.toUpperCase();
+      extEl.appendChild(o);
+    });
+    extEl.value = it.ext;
+    extEl.addEventListener('change', function() {
+      it.ext = extEl.value;
+      refreshUploadMeta(it, row);
+    });
+  } else {
+    extEl = document.createElement('input');
+    extEl.type = 'text';
+    extEl.className = 'upload-ext';
+    extEl.value = it.ext ? '.' + it.ext : '';
+    extEl.placeholder = '.ext';
+    extEl.setAttribute('autocomplete', 'off');
+    extEl.setAttribute('autocapitalize', 'off');
+    extEl.spellcheck = false;
+    extEl.addEventListener('input', function() {
+      it.ext = extEl.value.trim().replace(/^\.+/, '');
+    });
+  }
+  nameRow.append(nameInput, extEl);
+
+  // Infos + taille
+  const metaRow = document.createElement('div');
+  metaRow.className = 'upload-meta-row';
+  const meta = document.createElement('span');
+  meta.className = 'upload-meta';
+  metaRow.appendChild(meta);
+
+  let sizeSel = null;
+  if (it.isImage) {
+    sizeSel = document.createElement('select');
+    sizeSel.className = 'upload-size';
+    const o0 = document.createElement('option');
+    o0.value = '0';
+    o0.textContent = 'Taille originale';
+    sizeSel.appendChild(o0);
+    UPLOAD_SIZE_STEPS.forEach(function(px) {
+      if (it.w && Math.max(it.w, it.h) <= px) return;
+      const o = document.createElement('option');
+      o.value = String(px);
+      o.textContent = 'Max ' + px + ' px';
+      sizeSel.appendChild(o);
+    });
+    sizeSel.value = String(it.maxSide || 0);
+    sizeSel.addEventListener('change', function() {
+      it.maxSide = parseInt(sizeSel.value, 10) || 0;
+      refreshUploadMeta(it, row);
+    });
+    metaRow.appendChild(sizeSel);
+  }
+  main.append(nameRow, metaRow);
+
+  // Retirer
+  const rm = document.createElement('button');
+  rm.type = 'button';
+  rm.className = 'upload-remove';
+  rm.textContent = '✕';
+  rm.title = 'Retirer de la liste';
+  rm.addEventListener('click', function() { removeUploadItem(it.id); });
+
+  row.append(thumb, main, rm);
+  refreshUploadMeta(it, row);
+
+  // Dimensions réelles (une seule fois par image)
+  if (it.isImage && it.url && !it.w) {
+    const probe = new Image();
+    probe.onload = function() {
+      it.w = probe.naturalWidth;
+      it.h = probe.naturalHeight;
+      if (sizeSel) {
+        Array.from(sizeSel.options).forEach(function(o) {
+          const v = parseInt(o.value, 10);
+          if (v && Math.max(it.w, it.h) <= v) o.remove();
+        });
+        if (it.maxSide && Math.max(it.w, it.h) <= it.maxSide) it.maxSide = 0;
+        sizeSel.value = String(it.maxSide || 0);
+      }
+      refreshUploadMeta(it, row);
+    };
+    probe.src = it.url;
+  }
+  return row;
+}
+function renderUploadQueue() {
+  const modal = byId('newFileModal');
+  const list = byId('uploadList');
+  if (!modal || !list) return;
+  if (!uploadQueue.length) {
+    modal.classList.remove('reviewing');
+    list.replaceChildren();
+    return;
+  }
+  modal.classList.add('reviewing');
+  const frag = document.createDocumentFragment();
+  uploadQueue.forEach(function(it) { frag.appendChild(buildUploadItem(it)); });
+  list.replaceChildren(frag);
+  const n = uploadQueue.length;
+  byId('uploadReviewTitle').textContent = n + ' fichier' + (n > 1 ? 's' : '') + ' → ' + (newFileState.dir || 'racine');
+  byId('uploadSendBtn').textContent = '⬆ Envoyer ' + (n > 1 ? 'les ' + n + ' fichiers' : 'le fichier');
+}
+function removeUploadItem(id) {
+  const i = uploadQueue.findIndex(function(it) { return it.id === id; });
+  if (i === -1) return;
+  if (uploadQueue[i].url) URL.revokeObjectURL(uploadQueue[i].url);
+  uploadQueue.splice(i, 1);
+  haptic(6);
+  renderUploadQueue();
+}
+function clearUploadQueue() {
+  uploadQueue.forEach(function(it) { if (it.url) URL.revokeObjectURL(it.url); });
+  uploadQueue = [];
+  const rv = byId('uploadReview');
+  if (rv) rv.classList.remove('locked');
+  renderUploadQueue();
+}
+function cancelUploadQueue() {
+  if (uploadBusy) return;
+  clearUploadQueue();
+  const st = byId('newFileStatus');
+  if (st) { st.textContent = ''; st.style.color = '#64748b'; }
+  haptic(6);
+}
+/* Vraie conversion (JPG / PNG / WEBP) et réduction éventuelle, via canvas */
+function convertUploadImage(it) {
+  return new Promise(function(resolve, reject) {
+    const fmt = extToFormat(it.ext);
+    const mime = 'image/' + fmt;
+    const url = URL.createObjectURL(it.file);
+    const release = function() { URL.revokeObjectURL(url); };
+    const img = new Image();
+    img.onload = function() {
+      let w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) { release(); reject(new Error('Image illisible : ' + it.file.name)); return; }
+      if (it.maxSide && Math.max(w, h) > it.maxSide) {
+        const k = it.maxSide / Math.max(w, h);
+        w = Math.round(w * k);
+        h = Math.round(h * k);
+      }
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      if (fmt === 'jpeg') {
+        // Le JPEG n'a pas de transparence : fond blanc
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+      c.toBlob(function(blob) {
+        c.width = 0;
+        c.height = 0;
+        release();
+        if (!blob) { reject(new Error('Conversion impossible : ' + it.file.name)); return; }
+        if (blob.type !== mime) { reject(new Error('Le format ' + fmt.toUpperCase() + ' n\'est pas pris en charge par ce navigateur')); return; }
+        resolve(blob);
+      }, mime, fmt === 'png' ? undefined : 0.9);
+    };
+    img.onerror = function() {
+      release();
+      reject(new Error('Image illisible : ' + it.file.name + (/\.hei[cf]$/i.test(it.file.name) ? ' (HEIC non lu par ce navigateur)' : '')));
+    };
+    img.src = url;
+  });
+}
+function blobToB64(blob) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function() {
+      const s = String(reader.result || '');
+      const i = s.indexOf(',');
+      resolve(i === -1 ? '' : s.slice(i + 1));
+    };
+    reader.onerror = function() { reject(new Error('Lecture du fichier impossible')); };
+    reader.readAsDataURL(blob);
+  });
+}
+async function confirmUploadQueue() {
+  if (uploadBusy || !uploadQueue.length) return;
   const st = Object.assign({}, newFileState);
   const tok = store.getItem(LS_KEYS.TOKEN);
   if (!tok || !st.owner) return;
+  const items = uploadQueue.slice();
 
-  const MAX = 25 * 1024 * 1024;
-  const ok = list.filter(function(f) { return f.size <= MAX; });
-  const skipped = list.length - ok.length;
-  if (skipped) showNotification(skipped + ' fichier(s) de plus de 25 Mo ignoré(s)', 'warning');
-  if (!ok.length) return;
+  const flag = function(it, msg) {
+    const row = document.querySelector('#uploadList .upload-item[data-id="' + it.id + '"]');
+    const inp = row ? row.querySelector('.upload-name') : null;
+    if (inp) { inp.classList.add('invalid'); inp.focus(); }
+    showNotification(msg, 'danger');
+    haptic(20);
+  };
 
+  // Vérification des noms
+  const names = items.map(uploadFinalName);
+  for (let i = 0; i < items.length; i++) {
+    if (!names[i]) { flag(items[i], 'Nom de fichier vide'); return; }
+  }
+  const seen = {};
+  for (let i = 0; i < items.length; i++) {
+    if (seen[names[i]]) { flag(items[i], 'Deux fichiers s\'appellent ' + names[i]); return; }
+    seen[names[i]] = true;
+  }
+
+  // Fichiers déjà présents dans le dossier
   const prefix = st.dir ? st.dir + '/' : '';
   const listing = st.dir
     ? ((dirCache[st.repo + ':' + st.dir] || {}).all || [])
     : (allFilesCache[st.repo] || []);
-  const clash = ok.filter(function(f) { return listing.indexOf(f.name) !== -1; }).map(function(f) { return f.name; });
+  const clash = names.filter(function(n) { return listing.indexOf(n) !== -1; });
   if (clash.length && !confirm('Remplacer ' + (clash.length > 1 ? 'ces fichiers existants' : 'ce fichier existant') + ' ?\n\n' + clash.join('\n'))) return;
 
   const statusEl = byId('newFileStatus');
-  const upBtn = byId('newFileUploadBtn');
-  const saveBtn = byId('newFileSaveBtn');
-  if (upBtn) upBtn.disabled = true;
-  saveBtn.disabled = true;
+  const review = byId('uploadReview');
+  const sendBtn = byId('uploadSendBtn');
+  uploadBusy = true;
+  if (review) review.classList.add('locked');
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '⏳ Envoi...'; }
   statusEl.style.color = '#fcd34d';
   setRepoBusy(st.repo, true);
   showTracker(st.repo);
-  addLog(st.repo, 'Import de ' + ok.length + ' fichier(s) vers ' + (st.dir || 'la racine') + '...', 'step');
+  addLog(st.repo, 'Import de ' + items.length + ' fichier(s) vers ' + (st.dir || 'la racine') + '...', 'step');
 
+  const MAX = 25 * 1024 * 1024;
+  let done = false;
   try {
     const files = [];
-    for (let i = 0; i < ok.length; i++) {
-      statusEl.textContent = 'Lecture ' + (i + 1) + '/' + ok.length + '...';
-      files.push({ path: prefix + ok[i].name, b64: await readFileAsB64(ok[i]) });
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      statusEl.textContent = 'Préparation ' + (i + 1) + '/' + items.length + '...';
+      const convert = uploadNeedsConvert(it);
+      const blob = convert ? await convertUploadImage(it) : it.file;
+      if (blob.size > MAX) throw new Error(names[i] + ' dépasse 25 Mo (choisis une taille plus petite)');
+      files.push({ path: prefix + names[i], b64: await blobToB64(blob) });
+      addLog(st.repo, names[i] + ' prêt — ' + fmtBytes(blob.size) +
+        (convert ? ' (converti, ' + fmtBytes(it.file.size) + ' à l\'origine)' : ''), 'success');
     }
+
     statusEl.textContent = 'Envoi...';
-    const names = ok.map(function(f) { return f.name; });
     const message = 'Hubcode: import ' + (names.length === 1
       ? prefix + names[0]
       : names.length + ' fichiers dans ' + (st.dir || 'la racine'));
     const sha = await pushFilesInOneCommit(st.owner, st.repo, st.branch, tok, files, message, st.repo);
+    done = true;
+
     addLog(st.repo, '✅ ' + names.length + ' fichier(s) importé(s)', 'success');
     statusEl.style.color = '#4ade80';
     statusEl.textContent = '✓ Importé';
     showNotification(names.length === 1 ? names[0] + ' importé' : names.length + ' fichiers importés', 'success');
+    clearUploadQueue();
     try { watchPagesDeploy(st.owner, st.repo, new Response(JSON.stringify({ commit: { sha: sha } }))); } catch (e) {}
     await refreshRepoFiles(st.owner, st.repo, st.branch);
     setTimeout(closeNewFileModal, 700);
@@ -4825,8 +5260,10 @@ async function uploadPickedFiles(list) {
     statusEl.textContent = 'Erreur : ' + err.message;
     showNotification('Échec import : ' + err.message, 'danger');
   } finally {
-    if (upBtn) upBtn.disabled = false;
-    saveBtn.disabled = false;
+    uploadBusy = false;
+    if (review) review.classList.remove('locked');
+    if (sendBtn) sendBtn.disabled = false;
+    if (!done) renderUploadQueue();
     setRepoBusy(st.repo, false);
   }
 }
