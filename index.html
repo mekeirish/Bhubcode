@@ -2617,6 +2617,15 @@ async function pasteToGitFile(owner, repo, filename, branch, buttonElement) {
       addLog(repo, 'Contenu lu (' + clipboardText.length + ' car.)', 'success');
     } catch (err) { throw new Error('Impossible de lire le presse-papiers : ' + err.message); }
 
+    // Sécurité : un collage coupé (ex. à 100 000 caractères) n'est jamais envoyé
+    if (/\.html?$/i.test(filename) && !/<\/html>/i.test(clipboardText.slice(-300))) {
+      throw new Error('code coupé, la fin </html> manque (' + clipboardText.length + ' car.). Rien n\'a été envoyé.');
+    }
+    if (/\.json$/i.test(filename)) {
+      try { JSON.parse(clipboardText); }
+      catch (e) { throw new Error('JSON incomplet ou invalide. Rien n\'a été envoyé.'); }
+    }
+
     addLog(repo, 'Récupération du SHA de ' + filename + '...', 'loading');
     let currentSha = null;
     const getResp = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + filename + '?ref=' + branch, {
@@ -3996,33 +4005,25 @@ function confirmInjectModal() {
 /* ========================================================= ROLLBACK ========================================================= */
 async function getFileAtCommit(owner, repo, file, commitSha, tok) {
   try {
-    const r = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + file + '?ref=' + commitSha, {
-      headers: { 'Authorization': 'token ' + tok }
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    return { content: b64ToUtf8(d.content), sha: d.sha };
+    // Lecture en base64 : une image (icon.png) n'est jamais convertie en texte
+    const f = await hcReadFile(owner, repo, commitSha, tok, file);
+    if (!f || !f.b64) return null;
+    return { content: isDisplayableFile(file) ? b64ToUtf8(f.b64) : f.b64, b64: f.b64, sha: f.sha };
   } catch { return null; }
 }
 async function getCurrentState(owner, repo, branch, tok) {
   const state = {};
   for (const f of PWA_FILES) {
     try {
-      const r = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + f + '?ref=' + branch, {
-        headers: { 'Authorization': 'token ' + tok }
-      });
-      if (r.ok) {
-        const d = await r.json();
-        state[f] = { content: b64ToUtf8(d.content), sha: d.sha };
-      } else if (r.status === 404) state[f] = null;
+      const cur = await hcReadFile(owner, repo, branch, tok, f);
+      state[f] = cur ? { content: isDisplayableFile(f) ? b64ToUtf8(cur.b64) : cur.b64, sha: cur.sha } : null;
     } catch(e) {}
   }
   return state;
 }
-async function restoreFile(owner, repo, file, targetContent, currentSha, branch, tok, logRepo) {
+async function restoreFile(owner, repo, file, targetB64, currentSha, branch, tok, logRepo) {
   addLog(logRepo, 'Restauration ' + file + '...', 'loading');
-  const b64 = utf8ToB64(targetContent);
-  const body = { message: 'Hubcode: restore ' + file, content: b64, branch };
+  const body = { message: 'Hubcode: restore ' + file, content: targetB64, branch };
   if (currentSha) body.sha = currentSha;
   const r = await ghFetch(GH_API + '/repos/' + owner + '/' + repo + '/contents/' + file, {
     method: 'PUT', headers: { 'Authorization': 'token ' + tok, 'Content-Type': 'application/json' },
@@ -4038,14 +4039,14 @@ async function rollbackToCommit(owner, repo, branch, targetSha, tok, logRepo) {
   const targetState = {};
   for (const f of PWA_FILES) {
     const fc = await getFileAtCommit(owner, repo, f, targetSha, tok);
-    if (fc) targetState[f] = fc.content;
+    if (fc) targetState[f] = fc;
     else addLog(logRepo, f + ' absent dans la cible', 'warning');
   }
   if (Object.keys(targetState).length === 0) throw new Error('Aucun fichier PWA trouvé.');
   const currentState = await getCurrentState(owner, repo, branch, tok);
   for (const f of Object.keys(targetState)) {
     const current = currentState[f];
-    await restoreFile(owner, repo, f, targetState[f], current ? current.sha : null, branch, tok, logRepo);
+    await restoreFile(owner, repo, f, targetState[f].b64, current ? current.sha : null, branch, tok, logRepo);
   }
   addLog(logRepo, 'Vérification finale...', 'loading');
   let problems = 0;
@@ -4053,7 +4054,7 @@ async function rollbackToCommit(owner, repo, branch, targetSha, tok, logRepo) {
     await new Promise(r => setTimeout(r, 500));
     const after = await getFileAtCommit(owner, repo, f, branch, tok);
     if (!after) { problems++; continue; }
-    if (normalize(after.content) !== normalize(targetState[f])) {
+    if (normalize(after.content) !== normalize(targetState[f].content)) {
       addLog(logRepo, f + ' : différé (cache GitHub)', 'warning');
       problems++;
     } else {
